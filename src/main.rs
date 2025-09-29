@@ -274,7 +274,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
                                                 }
                                             }
                                             log::info!("{}", buf.replace("\n\n", "\n"));
-                                            notify_webhook(&client, &cli, &text).await;
+                                            notify_webhook(&client, &cli, &buf).await;
                                         }
                                     }
                                 }
