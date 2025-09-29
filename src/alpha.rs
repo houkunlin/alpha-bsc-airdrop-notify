@@ -1,0 +1,402 @@
+use crate::bool_str;
+use chrono::{DateTime, Local};
+use reqwest::Client;
+use serde::{Deserialize, Deserializer};
+use std::error::Error;
+use std::fmt::{Display, Formatter};
+use std::time::Instant;
+
+/// 获取空投信息
+///
+/// # Arguments
+///
+/// * `client`:
+///
+/// returns: Result<String, Box<dyn Error, Global>>
+///
+/// # Examples
+///
+/// ```
+///
+/// ```
+pub async fn get_alpha_data(client: &Client) -> Result<String, Box<dyn Error>> {
+    // let base_url = "https://mock.apipost.net/mock/51059d41506e000";
+    // return Ok("{\"airdrops\":[]}".to_string());
+    let start = Instant::now();
+    let base_url = "https://alpha123.uk";
+    let response = client
+        .get(format!("{}/api/data?fresh=1", base_url))
+        .header("Referer", "https://alpha123.uk/zh/")
+        .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36")
+        .send()
+        .await?;
+    let code = response.status();
+    let text = response.text().await?;
+    log::info!("请求状态码 {} 请求耗时 {:?}", code, start.elapsed());
+    Ok(text)
+}
+#[derive(Debug)]
+pub enum NumberOrString {
+    Number(i64),
+    String(String),
+}
+
+impl<'de> Deserialize<'de> for NumberOrString {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        use serde::de::Error;
+
+        let value = serde_json::Value::deserialize(deserializer)?;
+
+        match value {
+            serde_json::Value::Number(n) => {
+                if let Some(f) = n.as_i64() {
+                    Ok(NumberOrString::Number(f))
+                } else {
+                    Err(Error::custom("无效的数值"))
+                }
+            }
+            serde_json::Value::String(s) => match s.parse::<i64>() {
+                Ok(n) => Ok(NumberOrString::Number(n)),
+                Err(_) => Ok(NumberOrString::String(s)),
+            },
+            _ => Err(Error::custom("期望数值或字符串")),
+        }
+    }
+}
+
+// 为方便使用，实现转换方法
+impl NumberOrString {
+    pub fn to_i32(&self) -> Option<i32> {
+        match self {
+            NumberOrString::Number(n) => Some(*n as i32),
+            NumberOrString::String(s) => s.parse().ok(),
+        }
+    }
+
+    pub fn to_i64(&self) -> Option<i64> {
+        match self {
+            NumberOrString::Number(n) => Some(*n),
+            NumberOrString::String(s) => s.parse().ok(),
+        }
+    }
+
+    pub fn to_string_value(&self) -> String {
+        match self {
+            NumberOrString::Number(n) => n.to_string(),
+            NumberOrString::String(s) => s.clone(),
+        }
+    }
+}
+
+impl PartialEq for NumberOrString {
+    fn eq(&self, other: &Self) -> bool {
+        match self {
+            NumberOrString::Number(v1) => match other {
+                NumberOrString::Number(v2) => v1 == v2,
+                NumberOrString::String(_v2) => false,
+            },
+            NumberOrString::String(v1) => match other {
+                NumberOrString::Number(_v2) => false,
+                NumberOrString::String(v2) => v1 == v2,
+            },
+        }
+    }
+}
+
+impl Display for NumberOrString {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        match self {
+            NumberOrString::Number(v) => f.write_fmt(format_args!("{}", v)),
+            NumberOrString::String(v) => f.write_fmt(format_args!("{}", v)),
+        }
+    }
+}
+
+#[derive(Debug, Deserialize)]
+pub struct AirdropList {
+    pub airdrops: Vec<AirdropItem>,
+}
+#[derive(Debug, Deserialize)]
+pub struct AirdropItem {
+    /// 币名称
+    pub token: String,
+    /// 币网络
+    pub name: String,
+    /// 投放日期
+    #[serde(default)]
+    pub date: String,
+    /// 投放时间
+    #[serde(default)]
+    pub time: String,
+    /// 投放阶段
+    pub phase: i8,
+    /// 语言
+    pub language: String,
+    /// 状态
+    pub status: String,
+    /// 期货上市
+    #[serde(default)]
+    pub futures_listed: bool,
+    /// 系统时间
+    pub system_timestamp: i64,
+    /// 创建时间
+    pub created_timestamp: i64,
+    /// 更新时间
+    pub updated_timestamp: i64,
+    /// 所需积分
+    pub points: NumberOrString,
+    /// 空投数量
+    pub amount: NumberOrString,
+    /// 空投类型
+    #[serde(rename = "type")]
+    pub airdrop_type: String,
+    /// 币合约地址
+    #[serde(default)]
+    pub contract_address: String,
+    /// 链ID
+    #[serde(default)]
+    pub chain_id: String,
+    /// 是否完成
+    #[serde(default)]
+    pub completed: bool,
+    /// 有同音异义词
+    #[serde(default)]
+    pub has_homonym: bool,
+    /// 现货上市
+    #[serde(default)]
+    pub spot_listed: bool,
+}
+
+impl Display for AirdropItem {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        f.write_fmt(format_args!(
+            "名称：{}，网络：{}，日期：{}，时间：{}，阶段：{}，语言：{}，状态：{}，所需积分：{}，空投数量：{}，空投类型：{}，币合约地址：{}，链ID：{}，有同音异义词：{}，现货上市：{}，期货上市：{}，是否完成：{}，创建时间：{}，更新时间：{}",
+            self.token,
+            self.name,
+            self.date,
+            self.time,
+            self.phase,
+            self.language,
+            self.status,
+            self.points,
+            self.amount,
+            self.get_type_str().unwrap_or(&self.airdrop_type),
+            self.contract_address,
+            self.chain_id,
+            bool_str(self.has_homonym),
+            bool_str(self.spot_listed),
+            bool_str(self.futures_listed),
+            bool_str(self.completed),
+            self.get_created_timestamp_str().unwrap_or("".to_string()),
+            self.get_updated_timestamp_str().unwrap_or("".to_string()),
+        ))
+    }
+}
+
+impl AirdropItem {
+    pub fn get_key(&self) -> String {
+        format!("{}{}{}", self.token, self.name, self.phase)
+    }
+
+    pub fn is_eq(&self, other: &AirdropItem) -> bool {
+        self.token == other.token && self.name == other.name && self.phase == other.phase
+    }
+
+    pub fn get_type_str(&self) -> Option<&'static str> {
+        if self.airdrop_type == "claim" {
+            Some("优先领取")
+        } else if self.airdrop_type == "grab" {
+            Some("先到先得")
+        } else {
+            None
+        }
+    }
+
+    pub fn get_system_timestamp_str(&self) -> Option<String> {
+        if let Some(time) = DateTime::from_timestamp_secs(self.system_timestamp) {
+            Some(
+                time.with_timezone(&Local)
+                    .format("%Y-%m-%d %H:%M:%S")
+                    .to_string(),
+            )
+        } else {
+            None
+        }
+    }
+
+    pub fn get_created_timestamp_str(&self) -> Option<String> {
+        if let Some(time) = DateTime::from_timestamp_secs(self.created_timestamp) {
+            Some(
+                time.with_timezone(&Local)
+                    .format("%Y-%m-%d %H:%M:%S")
+                    .to_string(),
+            )
+        } else {
+            None
+        }
+    }
+
+    pub fn get_updated_timestamp_str(&self) -> Option<String> {
+        if let Some(time) = DateTime::from_timestamp_secs(self.updated_timestamp) {
+            Some(
+                time.with_timezone(&Local)
+                    .format("%Y-%m-%d %H:%M:%S")
+                    .to_string(),
+            )
+        } else {
+            None
+        }
+    }
+
+    pub fn to_text(&self, title: &str) -> String {
+        let mut buf = String::new();
+        buf.push_str("## ");
+        buf.push_str(title);
+        buf.push_str("\n\n");
+        buf.push_str(&format!("名称：{}\n\n", self.token));
+        buf.push_str(&format!("网络：{}\n\n", self.name));
+        buf.push_str(&format!("日期：{}\n\n", self.date));
+        buf.push_str(&format!("时间：{}\n\n", self.time));
+        buf.push_str(&format!("阶段：{}\n\n", self.phase));
+        buf.push_str(&format!(
+            "领取方式：{}\n\n",
+            self.get_type_str().unwrap_or(&self.airdrop_type)
+        ));
+        buf.push_str(&format!("状态：{}\n\n", self.status));
+        buf.push_str(&format!("积分条件：{}\n\n", self.points));
+        buf.push_str(&format!("空投数量：{}\n\n", self.amount));
+        buf.push_str(&format!("现货上市：{}\n\n", bool_str(self.spot_listed)));
+        buf.push_str(&format!("期货上市：{}\n\n", bool_str(self.futures_listed)));
+        buf.push_str(&format!("有同音：{}\n\n", bool_str(self.has_homonym)));
+        buf.push_str(&format!("已完成：{}\n\n", bool_str(self.completed)));
+        buf
+    }
+
+    pub fn get_compared_text(&self, old_obj: Option<&AirdropItem>) -> Option<String> {
+        // if let Some(find) = db_list.iter().clone().find(|v| item.is_eq(v)) {
+        if let Some(find) = old_obj {
+            let mut is_changed = false;
+            let mut buf = String::new();
+            buf.push_str("## ");
+            buf.push_str(&self.token);
+            buf.push_str(" 空投信息变动\n\n");
+            if find.token != self.token {
+                is_changed = true;
+                buf.push_str(&format!("名称：**{} --> {}**\n\n", find.token, self.token));
+            } else {
+                buf.push_str(&format!("名称：{}\n\n", self.token));
+            }
+            if find.name != self.name {
+                is_changed = true;
+                buf.push_str(&format!("网络：**{} --> {}**\n\n", find.name, self.name));
+            } else {
+                buf.push_str(&format!("网络：{}\n\n", self.name));
+            }
+            if find.date != self.date {
+                is_changed = true;
+                buf.push_str(&format!("日期：**{} --> {}**\n\n", find.date, self.date));
+            } else {
+                buf.push_str(&format!("日期：{}\n\n", self.date));
+            }
+            if find.time != self.time {
+                is_changed = true;
+                buf.push_str(&format!("时间：**{} --> {}**\n\n", find.time, self.time));
+            } else {
+                buf.push_str(&format!("时间：{}\n\n", self.time));
+            }
+            if find.phase != self.phase {
+                is_changed = true;
+                buf.push_str(&format!("阶段：**{} --> {}**\n\n", find.phase, self.phase));
+            } else {
+                buf.push_str(&format!("阶段：{}\n\n", self.phase));
+            }
+            if find.airdrop_type != self.airdrop_type {
+                is_changed = true;
+                buf.push_str(&format!(
+                    "领取方式：**{} --> {}**\n\n",
+                    find.get_type_str().unwrap_or(&find.airdrop_type),
+                    self.get_type_str().unwrap_or(&self.airdrop_type)
+                ));
+            } else {
+                buf.push_str(&format!(
+                    "领取方式：{}\n\n",
+                    self.get_type_str().unwrap_or(&self.airdrop_type)
+                ));
+            }
+            if find.status != self.status {
+                is_changed = true;
+                buf.push_str(&format!(
+                    "状态：**{} --> {}**\n\n",
+                    find.status, self.status
+                ));
+            } else {
+                buf.push_str(&format!("状态：{}\n\n", self.status));
+            }
+            if find.points != self.points {
+                is_changed = true;
+                buf.push_str(&format!(
+                    "积分条件：**{} --> {}**\n\n",
+                    find.points, self.points
+                ));
+            } else {
+                buf.push_str(&format!("积分条件：{}\n\n", self.points));
+            }
+            if find.amount != self.amount {
+                is_changed = true;
+                buf.push_str(&format!(
+                    "空投数量：**{} --> {}**\n\n",
+                    find.amount, self.amount
+                ));
+            } else {
+                buf.push_str(&format!("空投数量：{}\n\n", self.amount));
+            }
+            if find.spot_listed != self.spot_listed {
+                is_changed = true;
+                buf.push_str(&format!(
+                    "现货上市：**{} --> {}**\n\n",
+                    bool_str(find.spot_listed),
+                    bool_str(self.spot_listed)
+                ));
+            } else {
+                buf.push_str(&format!("现货上市：{}\n\n", bool_str(self.spot_listed)));
+            }
+            if find.futures_listed != self.futures_listed {
+                is_changed = true;
+                buf.push_str(&format!(
+                    "期货上市：**{} --> {}**\n\n",
+                    bool_str(find.futures_listed),
+                    bool_str(self.futures_listed)
+                ));
+            } else {
+                buf.push_str(&format!("期货上市：{}\n\n", bool_str(self.futures_listed)));
+            }
+            if find.has_homonym != self.has_homonym {
+                is_changed = true;
+                buf.push_str(&format!(
+                    "有同音：**{} --> {}**\n\n",
+                    bool_str(find.has_homonym),
+                    bool_str(self.has_homonym)
+                ));
+            } else {
+                buf.push_str(&format!("有同音：{}\n\n", bool_str(self.has_homonym)));
+            }
+            if find.completed != self.completed {
+                is_changed = true;
+                buf.push_str(&format!(
+                    "已完成：**{} --> {}**\n\n",
+                    bool_str(find.completed),
+                    bool_str(self.completed)
+                ));
+            } else {
+                buf.push_str(&format!("已完成：{}\n\n", bool_str(self.completed)));
+            }
+            if is_changed { Some(buf) } else { None }
+        } else {
+            // 新空投
+            Some(self.to_text(&format!("{} 新空投", self.token)))
+        }
+    }
+}

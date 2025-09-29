@@ -1,0 +1,33 @@
+[package]
+name = "alpha-bsc-airdrop-notify"
+version = "0.1.0"
+edition = "2024"
+
+[package.metadata.winres]
+CompanyName = "侯坤林"
+LegalCopyright = "© 2025 侯坤林. All rights reserved."
+ProductName = "Alpha BSC 空投通知"
+InternalName = "Alpha BSC 空投通知"
+OriginalFilename = "alpha-bsc-airdrop-notify.exe"
+FileDescription = "Alpha BSC 空投通知"
+
+[build-dependencies]
+winres = "0.1.12"
+
+[dependencies]
+warp = { version = "0.3.7", features = ["compression"] }
+tokio = { version = "1.45.1", features = ["full"] }
+serde = { version = "1.0.219", features = ["derive"] }
+reqwest = { version = "0.12.21", features = ["json", "stream"] }
+serde_json = { version = "1.0.140", features = ["arbitrary_precision"] }
+uuid = { version = "1.17.0", features = ["v4", "serde"] }  # 生成请求ID
+once_cell = "1.21.3"  # 用于懒加载全局配置
+structopt = "0.3.26"
+calamine = { version = "0.30.1", features = ["dates"] }
+xlsxwriter = "0.6.1"
+chrono = "0.4.42"
+clap = { version = "4.5.47", features = ["derive"] }
+console = "0.16.1"
+log = "0.4.28"
+env_logger = "0.11.8"
+sysinfo = "0.37.1"
