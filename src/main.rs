@@ -1,9 +1,11 @@
 mod alpha;
 mod debot;
+mod dingding;
 mod wecom;
 
-use crate::alpha::{AirdropItem, AirdropList, NumberOrString, get_alpha_data};
+use crate::alpha::{get_alpha_data, AirdropItem, AirdropList, NumberOrString};
 use crate::debot::get_token_market_metrics_data;
+use crate::dingding::notify_dingding;
 use crate::wecom::notify_wecom;
 use chrono::{Local, NaiveTime};
 use clap::Parser;
@@ -28,7 +30,13 @@ struct Cli {
     debug: bool,
     /// 企业微信机器人KEY
     #[arg(long)]
-    wecom_bot_key: String,
+    wecom_bot_key: Option<String>,
+    /// 钉钉群机器人Token
+    #[arg(long)]
+    dingding_bot_token: Option<String>,
+    /// 钉钉群机器人安全密码
+    #[arg(long)]
+    dingding_bot_secret: Option<String>,
     /// 测试通知
     #[arg(long, default_value = "false")]
     test: bool,
@@ -161,17 +169,15 @@ async fn main() -> Result<(), Box<dyn Error>> {
     // }
     let cli = Cli::parse();
     setup_logger(cli.debug);
+
+    if cli.wecom_bot_key.is_none() && cli.dingding_bot_token.is_none() {
+        log::info!("请填写企业微信机器人KEY或者钉钉机器人Token");
+        return Ok(());
+    }
+
     let client = Client::new();
     if cli.test {
-        if let Err(e) = notify_wecom(
-            &client,
-            &cli.wecom_bot_key,
-            "Alpha BSC Airdrop Notify 空投通知测试",
-        )
-        .await
-        {
-            log::error!("发送通知失败 {}", e);
-        }
+        notify_webhook(&client, &cli, "Alpha BSC Airdrop Notify 空投通知测试").await;
         return Ok(());
     }
 
@@ -200,11 +206,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
                                     db_list.iter().clone().find(|v| item.is_eq(v)),
                                 ) {
                                     log::info!("{}", text.replace("\n\n", "\n"));
-                                    if let Err(e) =
-                                        notify_wecom(&client, &cli.wecom_bot_key, &text).await
-                                    {
-                                        log::error!("发送通知失败 {}", e);
-                                    }
+                                    notify_webhook(&client, &cli, &text).await;
                                 }
                                 if item.completed == false && item.date == today {
                                     if let Ok(start_time) =
@@ -272,12 +274,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
                                                 }
                                             }
                                             log::info!("{}", buf.replace("\n\n", "\n"));
-                                            if let Err(e) =
-                                                notify_wecom(&client, &cli.wecom_bot_key, &buf)
-                                                    .await
-                                            {
-                                                log::error!("发送通知失败 {}", e);
-                                            }
+                                            notify_webhook(&client, &cli, &text).await;
                                         }
                                     }
                                 }
@@ -320,4 +317,24 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
     // wait_for_key_press();
     Ok(())
+}
+
+async fn notify_webhook(client: &Client, cli: &Cli, msg: &str) {
+    if let Some(wecom_bot_key) = &cli.wecom_bot_key {
+        if let Err(e) = notify_wecom(&client, &wecom_bot_key, &msg).await {
+            log::error!("发送通知失败 {}", e);
+        }
+    }
+    if let Some(dingding_bot_token) = &cli.dingding_bot_token {
+        if let Err(e) = notify_dingding(
+            &client,
+            &dingding_bot_token,
+            cli.dingding_bot_secret.as_deref(),
+            &msg,
+        )
+        .await
+        {
+            log::error!("发送通知失败 {}", e);
+        }
+    }
 }
