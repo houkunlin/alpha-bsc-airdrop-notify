@@ -56,7 +56,7 @@ pub async fn notify_dingding(
     let code = response.status();
     let text = response.text().await?;
     log::info!(
-        "请求状态码 {} 请求耗时 {:?} 请求结果 {}",
+        "[dingding]请求状态码 {} 请求耗时 {:?} 请求结果 {}",
         code,
         start.elapsed(),
         text

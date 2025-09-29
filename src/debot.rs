@@ -114,7 +114,7 @@ pub async fn get_token_market_metrics(
         .await?;
     let code = response.status();
     let text = response.text().await?;
-    log::info!("请求状态码 {} 请求耗时 {:?}", code, start.elapsed());
+    log::info!("[debot]请求状态码 {} 请求耗时 {:?}", code, start.elapsed());
     Ok(text)
 }
 

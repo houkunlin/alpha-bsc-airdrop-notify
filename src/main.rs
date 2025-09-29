@@ -322,7 +322,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
 async fn notify_webhook(client: &Client, cli: &Cli, msg: &str) {
     if let Some(wecom_bot_key) = &cli.wecom_bot_key {
         if let Err(e) = notify_wecom(&client, &wecom_bot_key, &msg).await {
-            log::error!("发送通知失败 {}", e);
+            log::error!("[wecom]发送通知失败 {}", e);
         }
     }
     if let Some(dingding_bot_token) = &cli.dingding_bot_token {
@@ -334,7 +334,7 @@ async fn notify_webhook(client: &Client, cli: &Cli, msg: &str) {
         )
         .await
         {
-            log::error!("发送通知失败 {}", e);
+            log::error!("[dingding]发送通知失败 {}", e);
         }
     }
 }

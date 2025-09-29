@@ -43,7 +43,7 @@ pub async fn notify_wecom(
     let code = response.status();
     let text = response.text().await?;
     log::info!(
-        "请求状态码 {} 请求耗时 {:?} 请求结果 {}",
+        "[wecom]请求状态码 {} 请求耗时 {:?} 请求结果 {}",
         code,
         start.elapsed(),
         text
