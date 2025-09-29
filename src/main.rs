@@ -3,7 +3,7 @@ mod debot;
 mod dingding;
 mod wecom;
 
-use crate::alpha::{get_alpha_data, AirdropItem, AirdropList, NumberOrString};
+use crate::alpha::{AirdropItem, AirdropList, NumberOrString, get_alpha_data};
 use crate::debot::get_token_market_metrics_data;
 use crate::dingding::notify_dingding;
 use crate::wecom::notify_wecom;
@@ -118,6 +118,8 @@ fn get_sleep_duration_seconds(seconds: i64, default: u64) -> u64 {
             10
         } else if seconds <= 300 {
             60
+        } else if seconds <= 600 {
+            2 * 60
         } else if seconds <= 3600 {
             5 * 60
         } else {

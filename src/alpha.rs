@@ -196,6 +196,39 @@ impl Display for AirdropItem {
     }
 }
 
+fn compared_string_markdown(old_str: &str, new_str: &str) -> String {
+    if old_str.is_empty() {
+        format!("**{}**", new_str)
+    } else {
+        format!("**{} --> {}**", old_str, new_str)
+    }
+}
+
+fn compared_string_markdown1(old_str: &NumberOrString, new_str: &NumberOrString) -> String {
+    match old_str {
+        NumberOrString::Number(v1) => match new_str {
+            NumberOrString::Number(v2) => {
+                format!("**{} --> {}**", v1, v2)
+            }
+            NumberOrString::String(v2) => {
+                format!("**{} --> {}**", v1, v2)
+            }
+        },
+        NumberOrString::String(v1) => match new_str {
+            NumberOrString::Number(v2) => {
+                format!("**{} --> {}**", v1, v2)
+            }
+            NumberOrString::String(v2) => {
+                if v1.is_empty() {
+                    format!("**{}**", v2)
+                } else {
+                    format!("**{} --> {}**", v1, v2)
+                }
+            }
+        },
+    }
+}
+
 impl AirdropItem {
     pub fn get_key(&self) -> String {
         format!("{}{}{}", self.token, self.name, self.phase)
@@ -285,25 +318,37 @@ impl AirdropItem {
             buf.push_str(" 空投信息变动\n\n");
             if find.token != self.token {
                 is_changed = true;
-                buf.push_str(&format!("名称：**{} --> {}**\n\n", find.token, self.token));
+                buf.push_str(&format!(
+                    "名称：{}\n\n",
+                    compared_string_markdown(&find.token, &self.token)
+                ));
             } else {
                 buf.push_str(&format!("名称：{}\n\n", self.token));
             }
             if find.name != self.name {
                 is_changed = true;
-                buf.push_str(&format!("网络：**{} --> {}**\n\n", find.name, self.name));
+                buf.push_str(&format!(
+                    "网络：{}\n\n",
+                    compared_string_markdown(&find.name, &self.name)
+                ));
             } else {
                 buf.push_str(&format!("网络：{}\n\n", self.name));
             }
             if find.date != self.date {
                 is_changed = true;
-                buf.push_str(&format!("日期：**{} --> {}**\n\n", find.date, self.date));
+                buf.push_str(&format!(
+                    "日期：{}\n\n",
+                    compared_string_markdown(&find.date, &self.date)
+                ));
             } else {
                 buf.push_str(&format!("日期：{}\n\n", self.date));
             }
             if find.time != self.time {
                 is_changed = true;
-                buf.push_str(&format!("时间：**{} --> {}**\n\n", find.time, self.time));
+                buf.push_str(&format!(
+                    "时间：{}\n\n",
+                    compared_string_markdown(&find.time, &self.time)
+                ));
             } else {
                 buf.push_str(&format!("时间：{}\n\n", self.time));
             }
@@ -316,9 +361,11 @@ impl AirdropItem {
             if find.airdrop_type != self.airdrop_type {
                 is_changed = true;
                 buf.push_str(&format!(
-                    "领取方式：**{} --> {}**\n\n",
-                    find.get_type_str().unwrap_or(&find.airdrop_type),
-                    self.get_type_str().unwrap_or(&self.airdrop_type)
+                    "领取方式：{}\n\n",
+                    compared_string_markdown(
+                        find.get_type_str().unwrap_or(&find.airdrop_type),
+                        self.get_type_str().unwrap_or(&self.airdrop_type)
+                    )
                 ));
             } else {
                 buf.push_str(&format!(
@@ -329,8 +376,8 @@ impl AirdropItem {
             if find.status != self.status {
                 is_changed = true;
                 buf.push_str(&format!(
-                    "状态：**{} --> {}**\n\n",
-                    find.status, self.status
+                    "状态：{}\n\n",
+                    compared_string_markdown(&find.status, &self.status)
                 ));
             } else {
                 buf.push_str(&format!("状态：{}\n\n", self.status));
@@ -338,8 +385,8 @@ impl AirdropItem {
             if find.points != self.points {
                 is_changed = true;
                 buf.push_str(&format!(
-                    "积分条件：**{} --> {}**\n\n",
-                    find.points, self.points
+                    "积分条件：{}\n\n",
+                    compared_string_markdown1(&find.points, &self.points)
                 ));
             } else {
                 buf.push_str(&format!("积分条件：{}\n\n", self.points));
@@ -347,8 +394,8 @@ impl AirdropItem {
             if find.amount != self.amount {
                 is_changed = true;
                 buf.push_str(&format!(
-                    "空投数量：**{} --> {}**\n\n",
-                    find.amount, self.amount
+                    "空投数量：{}\n\n",
+                    compared_string_markdown1(&find.amount, &self.amount)
                 ));
             } else {
                 buf.push_str(&format!("空投数量：{}\n\n", self.amount));
