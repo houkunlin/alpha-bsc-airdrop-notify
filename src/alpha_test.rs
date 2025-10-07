@@ -1,13 +1,16 @@
 #[cfg(test)]
 use chrono::Local;
+#[cfg(test)]
 use crate::alpha::{AirdropItem, NumberOrString};
 
+#[cfg(test)]
 fn mock_data() -> AirdropItem {
     AirdropItem {
         token: "".to_string(),
         name: "".to_string(),
         date: "2025-10-07".to_string(),
         time: "22:00".to_string(),
+        datetime: None,
         phase: 1,
         language: "".to_string(),
         status: "".to_string(),
@@ -60,7 +63,7 @@ fn test_parse_time3() {
     item.phase = 1;
     item.completed = true;
     let option = item.get_claim_datetime();
-    assert_eq!(option.is_none(), true);
+    assert_eq!(option.is_none(), false);
 }
 #[test]
 fn test_parse_time4() {

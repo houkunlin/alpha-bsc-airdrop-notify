@@ -1,14 +1,14 @@
 mod alpha;
+mod alpha_test;
 mod debot;
 mod dingding;
 mod wecom;
-mod alpha_test;
 
 use crate::alpha::{AirdropItem, AirdropList, NumberOrString, get_alpha_data};
 use crate::debot::get_token_market_metrics_data;
 use crate::dingding::notify_dingding;
 use crate::wecom::notify_wecom;
-use chrono::{Local, NaiveDateTime, NaiveTime};
+use chrono::{Local};
 use clap::Parser;
 use console::Term;
 use log::LevelFilter;
@@ -198,10 +198,12 @@ async fn main() -> Result<(), Box<dyn Error>> {
                 write_alpha_data_cache(&text);
                 match serde_json::from_str::<AirdropList>(&text) {
                     Ok(airdrop_list) => {
-                        let airdrops = airdrop_list.airdrops;
+                        let mut airdrops = airdrop_list.airdrops;
                         if !db_list.is_empty() {
                             let now = Local::now().naive_local();
-                            for item in airdrops.iter().clone() {
+                            for item in airdrops.iter_mut() {
+                                // 提前计算领取时间
+                                item.calc_claim_datetime();
                                 log::info!("{}", item);
                                 if let Some(text) = item.get_compared_text(
                                     db_list.iter().clone().find(|v| item.is_eq(v)),
@@ -242,7 +244,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
                                             &client,
                                             &item.contract_address,
                                         )
-                                            .await
+                                        .await
                                         {
                                             Ok(data) => {
                                                 buf.push_str("\n\n");
@@ -289,7 +291,12 @@ async fn main() -> Result<(), Box<dyn Error>> {
                     }
                     Err(e) => {
                         log::error!("反序列化失败 {} ---> {}", e, text);
-                        notify_webhook(&client, &cli, &format!("反序列化 alpha123.uk 数据失败: {}", e)).await;
+                        notify_webhook(
+                            &client,
+                            &cli,
+                            &format!("反序列化 alpha123.uk 数据失败: {}", e),
+                        )
+                        .await;
                     }
                 }
             }

@@ -1,10 +1,9 @@
 use crate::bool_str;
-use chrono::{DateTime, Duration, Local, NaiveDateTime, ParseResult};
+use chrono::{DateTime, Duration, Local, NaiveDateTime};
 use reqwest::Client;
 use serde::{Deserialize, Deserializer};
 use std::error::Error;
 use std::fmt::{Display, Formatter};
-use std::ops::Add;
 use std::time::Instant;
 
 /// 获取空投信息
@@ -119,6 +118,9 @@ pub struct AirdropItem {
     /// 投放时间
     #[serde(default)]
     pub time: String,
+    /// 投放日期时间
+    #[serde(skip)]
+    pub datetime: Option<NaiveDateTime>,
     /// 投放阶段
     pub phase: i8,
     /// 语言
@@ -280,12 +282,21 @@ impl AirdropItem {
         buf.push_str("\n\n");
         buf.push_str(&format!("名称：{}\n\n", self.token));
         buf.push_str(&format!("网络：{}\n\n", self.name));
-        buf.push_str(&format!("日期：{}\n\n", self.date));
-        buf.push_str(&format!("时间：{}\n\n", self.time));
+        match self.get_claim_datetime() {
+            None => {
+                buf.push_str(&format!("日期：{}\n\n", self.date));
+                buf.push_str(&format!("时间：{}\n\n", self.time));
+            }
+            Some(claim_datetime) => {
+                buf.push_str(&format!("日期：{}\n\n", claim_datetime.format("%Y-%m-%d")));
+                buf.push_str(&format!("时间：{}\n\n", claim_datetime.format("%H:%M")));
+            }
+        }
         buf.push_str(&format!("阶段：{}\n\n", self.phase));
         buf.push_str(&format!(
             "领取方式：{}\n\n",
-            self.get_type_str().unwrap_or(&self.airdrop_type)
+            self.get_type_str()
+                .unwrap_or(&self.airdrop_type.to_uppercase())
         ));
         buf.push_str(&format!("状态：{}\n\n", self.status));
         buf.push_str(&format!("积分条件：{}\n\n", self.points));
@@ -323,24 +334,94 @@ impl AirdropItem {
             } else {
                 buf.push_str(&format!("网络：{}\n\n", self.name));
             }
-            if find.date != self.date {
-                is_changed = true;
-                buf.push_str(&format!(
-                    "日期：{}\n\n",
-                    compared_string_markdown(&find.date, &self.date)
-                ));
-            } else {
-                buf.push_str(&format!("日期：{}\n\n", self.date));
+
+            match find.get_claim_datetime() {
+                None => match self.get_claim_datetime() {
+                    None => {
+                        buf.push_str(&format!("日期：{}\n\n", self.date));
+                        buf.push_str(&format!("时间：{}\n\n", self.time));
+                    }
+                    Some(claim_datetime) => {
+                        is_changed = true;
+                        buf.push_str(&format!(
+                            "日期：{}\n\n",
+                            compared_string_markdown(
+                                &find.date,
+                                &claim_datetime.format("%Y-%m-%d").to_string(),
+                            )
+                        ));
+                        buf.push_str(&format!(
+                            "时间：{}\n\n",
+                            compared_string_markdown(
+                                &find.time,
+                                &claim_datetime.format("%H:%M").to_string(),
+                            )
+                        ));
+                    }
+                },
+                Some(claim_datetime1) => match self.get_claim_datetime() {
+                    None => {
+                        is_changed = true;
+                        buf.push_str(&format!(
+                            "日期：{}\n\n",
+                            compared_string_markdown(
+                                &claim_datetime1.format("%Y-%m-%d").to_string(),
+                                &self.date
+                            )
+                        ));
+                        buf.push_str(&format!(
+                            "时间：{}\n\n",
+                            compared_string_markdown(
+                                &claim_datetime1.format("%H:%M").to_string(),
+                                &self.time
+                            )
+                        ));
+                    }
+                    Some(claim_datetime2) => {
+                        if claim_datetime1 != claim_datetime2 {
+                            is_changed = true;
+                            buf.push_str(&format!(
+                                "日期：{}\n\n",
+                                compared_string_markdown(
+                                    &claim_datetime1.format("%Y-%m-%d").to_string(),
+                                    &claim_datetime2.format("%Y-%m-%d").to_string(),
+                                )
+                            ));
+                            buf.push_str(&format!(
+                                "时间：{}\n\n",
+                                compared_string_markdown(
+                                    &claim_datetime1.format("%H:%M").to_string(),
+                                    &claim_datetime2.format("%H:%M").to_string(),
+                                )
+                            ));
+                        } else {
+                            buf.push_str(&format!(
+                                "日期：{}\n\n",
+                                claim_datetime2.format("%Y-%m-%d")
+                            ));
+                            buf.push_str(&format!("时间：{}\n\n", claim_datetime2.format("%H:%M")));
+                        }
+                    }
+                },
             }
-            if find.time != self.time {
-                is_changed = true;
-                buf.push_str(&format!(
-                    "时间：{}\n\n",
-                    compared_string_markdown(&find.time, &self.time)
-                ));
-            } else {
-                buf.push_str(&format!("时间：{}\n\n", self.time));
-            }
+            // if find.date != self.date {
+            //     is_changed = true;
+            //     buf.push_str(&format!(
+            //         "日期：{}\n\n",
+            //         compared_string_markdown(&find.date, &self.date)
+            //     ));
+            // } else {
+            //     buf.push_str(&format!("日期：{}\n\n", self.date));
+            // }
+            // if find.time != self.time {
+            //     is_changed = true;
+            //     buf.push_str(&format!(
+            //         "时间：{}\n\n",
+            //         compared_string_markdown(&find.time, &self.time)
+            //     ));
+            // } else {
+            //     buf.push_str(&format!("时间：{}\n\n", self.time));
+            // }
             if find.phase != self.phase {
                 is_changed = true;
                 buf.push_str(&format!("阶段：**{} --> {}**\n\n", find.phase, self.phase));
@@ -352,14 +433,17 @@ impl AirdropItem {
                 buf.push_str(&format!(
                     "领取方式：{}\n\n",
                     compared_string_markdown(
-                        find.get_type_str().unwrap_or(&find.airdrop_type),
-                        self.get_type_str().unwrap_or(&self.airdrop_type)
+                        find.get_type_str()
+                            .unwrap_or(&find.airdrop_type.to_uppercase()),
+                        self.get_type_str()
+                            .unwrap_or(&self.airdrop_type.to_uppercase())
                     )
                 ));
             } else {
                 buf.push_str(&format!(
                     "领取方式：{}\n\n",
-                    self.get_type_str().unwrap_or(&self.airdrop_type)
+                    self.get_type_str()
+                        .unwrap_or(&self.airdrop_type.to_uppercase())
                 ));
             }
             if find.status != self.status {
@@ -436,12 +520,16 @@ impl AirdropItem {
         }
     }
 
+    pub fn calc_claim_datetime(&mut self) {
+        self.datetime = self.get_claim_datetime();
+    }
+
     pub fn get_claim_datetime(&self) -> Option<NaiveDateTime> {
-        if self.completed {
-            return None;
-        }
         if self.date.is_empty() || self.time.is_empty() {
             return None;
+        }
+        if let Some(datetime) = self.datetime {
+            return Some(datetime);
         }
         let datetime_str = format!("{} {}", self.date, self.time);
         let result = NaiveDateTime::parse_from_str(&datetime_str, "%Y-%m-%d %H:%M");
