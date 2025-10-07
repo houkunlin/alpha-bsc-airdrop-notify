@@ -2,12 +2,13 @@ mod alpha;
 mod debot;
 mod dingding;
 mod wecom;
+mod alpha_test;
 
 use crate::alpha::{AirdropItem, AirdropList, NumberOrString, get_alpha_data};
 use crate::debot::get_token_market_metrics_data;
 use crate::dingding::notify_dingding;
 use crate::wecom::notify_wecom;
-use chrono::{Local, NaiveTime};
+use chrono::{Local, NaiveDateTime, NaiveTime};
 use clap::Parser;
 use console::Term;
 use log::LevelFilter;
@@ -199,91 +200,87 @@ async fn main() -> Result<(), Box<dyn Error>> {
                     Ok(airdrop_list) => {
                         let airdrops = airdrop_list.airdrops;
                         if !db_list.is_empty() {
-                            let now = Local::now();
-                            let today = now.format("%Y-%m-%d").to_string();
-                            let time = now.time();
+                            let now = Local::now().naive_local();
                             for item in airdrops.iter().clone() {
                                 log::info!("{}", item);
                                 if let Some(text) = item.get_compared_text(
                                     db_list.iter().clone().find(|v| item.is_eq(v)),
                                 ) {
+                                    // 空投信息变动通知
                                     log::info!("{}", text.replace("\n\n", "\n"));
                                     notify_webhook(&client, &cli, &text).await;
                                 }
-                                if item.completed == false && item.date == today {
-                                    if let Ok(start_time) =
-                                        NaiveTime::parse_from_str(&item.time, "%H:%M")
-                                    {
-                                        let time_delta = start_time.signed_duration_since(time);
-                                        sleep_duration = get_sleep_duration_seconds(
-                                            time_delta.num_seconds(),
-                                            sleep_duration,
-                                        );
-                                        let minutes = time_delta.num_minutes();
-                                        if is_need_notify(
-                                            &mut notify_time_cache,
-                                            minutes,
-                                            &item.get_key(),
-                                        ) {
-                                            // 发送通知
-                                            let mut buf = if minutes / 60 == 0 {
-                                                item.to_text(&format!(
-                                                    "{} 空投预告（{}分钟后）",
-                                                    item.token,
-                                                    minutes % 60
-                                                ))
-                                            } else {
-                                                item.to_text(&format!(
-                                                    "{} 空投预告（{}小时{}分钟后）",
-                                                    item.token,
-                                                    minutes / 60,
-                                                    minutes % 60
-                                                ))
-                                            };
-                                            match get_token_market_metrics_data(
-                                                &client,
-                                                &item.contract_address,
-                                            )
+                                // 空投领取时间预告通知
+                                if let Some(claim_datetime) = item.get_claim_datetime() {
+                                    let time_delta = claim_datetime.signed_duration_since(now);
+                                    sleep_duration = get_sleep_duration_seconds(
+                                        time_delta.num_seconds(),
+                                        sleep_duration,
+                                    );
+                                    let minutes = time_delta.num_minutes();
+                                    if is_need_notify(
+                                        &mut notify_time_cache,
+                                        minutes,
+                                        &item.get_key(),
+                                    ) {
+                                        // 发送通知
+                                        let mut buf = if minutes / 60 == 0 {
+                                            item.to_text(&format!(
+                                                "{} 空投预告（{}分钟后）",
+                                                item.token,
+                                                minutes % 60
+                                            ))
+                                        } else {
+                                            item.to_text(&format!(
+                                                "{} 空投预告（{}小时{}分钟后）",
+                                                item.token,
+                                                minutes / 60,
+                                                minutes % 60
+                                            ))
+                                        };
+                                        match get_token_market_metrics_data(
+                                            &client,
+                                            &item.contract_address,
+                                        )
                                             .await
-                                            {
-                                                Ok(data) => {
-                                                    buf.push_str("\n\n");
-                                                    buf.push_str(&format!(
-                                                        "单价：{}U/{}\n\n",
-                                                        data.price, item.token
-                                                    ));
-                                                    match &item.amount {
-                                                        NumberOrString::INT(v) => {
-                                                            buf.push_str(&format!(
-                                                                "预估价值：{:.3}U\n\n",
-                                                                data.price * *v as f64
-                                                            ));
-                                                        }
-                                                        NumberOrString::FLOAT(v) => {
-                                                            buf.push_str(&format!(
-                                                                "预估价值：{:.3}U\n\n",
-                                                                data.price * *v as f64
-                                                            ));
-                                                        }
-                                                        NumberOrString::String(v) => {
-                                                            buf.push_str(&format!(
-                                                                "预估价值：{}(无法计算)\n\n",
-                                                                v
-                                                            ));
-                                                        }
+                                        {
+                                            Ok(data) => {
+                                                buf.push_str("\n\n");
+                                                buf.push_str(&format!(
+                                                    "单价：{}U/{}\n\n",
+                                                    data.price, item.token
+                                                ));
+                                                match &item.amount {
+                                                    NumberOrString::INT(v) => {
+                                                        buf.push_str(&format!(
+                                                            "预估价值：{:.3}U\n\n",
+                                                            data.price * *v as f64
+                                                        ));
                                                     }
-                                                    buf.push_str(&format!(
-                                                        "持有者数量：{}\n\n",
-                                                        data.holders
-                                                    ));
+                                                    NumberOrString::FLOAT(v) => {
+                                                        buf.push_str(&format!(
+                                                            "预估价值：{:.3}U\n\n",
+                                                            data.price * *v as f64
+                                                        ));
+                                                    }
+                                                    NumberOrString::String(v) => {
+                                                        buf.push_str(&format!(
+                                                            "预估价值：{}(无法计算)\n\n",
+                                                            v
+                                                        ));
+                                                    }
                                                 }
-                                                Err(e) => {
-                                                    log::error!("请求价格信息失败 {}", e);
-                                                }
+                                                buf.push_str(&format!(
+                                                    "持有者数量：{}\n\n",
+                                                    data.holders
+                                                ));
                                             }
-                                            log::info!("{}", buf.replace("\n\n", "\n"));
-                                            notify_webhook(&client, &cli, &buf).await;
+                                            Err(e) => {
+                                                log::error!("请求价格信息失败 {}", e);
+                                            }
                                         }
+                                        log::info!("{}", buf.replace("\n\n", "\n"));
+                                        notify_webhook(&client, &cli, &buf).await;
                                     }
                                 }
                             }

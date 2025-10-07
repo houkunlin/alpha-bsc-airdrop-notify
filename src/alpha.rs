@@ -1,9 +1,10 @@
 use crate::bool_str;
-use chrono::{DateTime, Local};
+use chrono::{DateTime, Duration, Local, NaiveDateTime, ParseResult};
 use reqwest::Client;
 use serde::{Deserialize, Deserializer};
 use std::error::Error;
 use std::fmt::{Display, Formatter};
+use std::ops::Add;
 use std::time::Instant;
 
 /// 获取空投信息
@@ -432,6 +433,35 @@ impl AirdropItem {
         } else {
             // 新空投
             Some(self.to_text(&format!("{} 新空投", self.token)))
+        }
+    }
+
+    pub fn get_claim_datetime(&self) -> Option<NaiveDateTime> {
+        if self.completed {
+            return None;
+        }
+        if self.date.is_empty() || self.time.is_empty() {
+            return None;
+        }
+        let datetime_str = format!("{} {}", self.date, self.time);
+        let result = NaiveDateTime::parse_from_str(&datetime_str, "%Y-%m-%d %H:%M");
+        match result {
+            Ok(datetime) => {
+                // if datetime < Local::now() {
+                //     log::error!("解析时间失败: {} 时间已过期", datetime_str);
+                //     return None;
+                // }
+                if self.phase <= 1 {
+                    Some(datetime)
+                } else {
+                    // 第二阶段的领取时间比第一阶段晚 18 个小时
+                    Some(datetime + Duration::hours(18))
+                }
+            }
+            Err(e) => {
+                log::error!("解析时间失败: {} --> {:?}", datetime_str, e);
+                None
+            }
         }
     }
 }
