@@ -253,7 +253,13 @@ async fn main() -> Result<(), Box<dyn Error>> {
                                                         data.price, item.token
                                                     ));
                                                     match &item.amount {
-                                                        NumberOrString::Number(v) => {
+                                                        NumberOrString::INT(v) => {
+                                                            buf.push_str(&format!(
+                                                                "预估价值：{:.3}U\n\n",
+                                                                data.price * *v as f64
+                                                            ));
+                                                        }
+                                                        NumberOrString::FLOAT(v) => {
                                                             buf.push_str(&format!(
                                                                 "预估价值：{:.3}U\n\n",
                                                                 data.price * *v as f64
@@ -285,12 +291,14 @@ async fn main() -> Result<(), Box<dyn Error>> {
                         db_list = airdrops;
                     }
                     Err(e) => {
-                        log::error!("反序列化失败 {}", e);
+                        log::error!("反序列化失败 {} ---> {}", e, text);
+                        notify_webhook(&client, &cli, &format!("反序列化 alpha123.uk 数据失败: {}", e)).await;
                     }
                 }
             }
             Err(e) => {
                 log::error!("请求数据失败: {}", e);
+                notify_webhook(&client, &cli, &format!("请求 alpha123.uk 数据失败: {}", e)).await;
             }
         }
         log::info!("处理耗时：{:?}", start.elapsed());

@@ -37,7 +37,8 @@ pub async fn get_alpha_data(client: &Client) -> Result<String, Box<dyn Error>> {
 }
 #[derive(Debug)]
 pub enum NumberOrString {
-    Number(i64),
+    INT(i64),
+    FLOAT(f64),
     String(String),
 }
 
@@ -52,14 +53,16 @@ impl<'de> Deserialize<'de> for NumberOrString {
 
         match value {
             serde_json::Value::Number(n) => {
-                if let Some(f) = n.as_i64() {
-                    Ok(NumberOrString::Number(f))
+                if n.is_f64() {
+                    Ok(NumberOrString::FLOAT(n.as_f64().unwrap()))
+                } else if n.is_i64() {
+                    Ok(NumberOrString::INT(n.as_i64().unwrap()))
                 } else {
                     Err(Error::custom("无效的数值"))
                 }
             }
             serde_json::Value::String(s) => match s.parse::<i64>() {
-                Ok(n) => Ok(NumberOrString::Number(n)),
+                Ok(n) => Ok(NumberOrString::INT(n)),
                 Err(_) => Ok(NumberOrString::String(s)),
             },
             _ => Err(Error::custom("期望数值或字符串")),
@@ -68,39 +71,22 @@ impl<'de> Deserialize<'de> for NumberOrString {
 }
 
 // 为方便使用，实现转换方法
-impl NumberOrString {
-    pub fn to_i32(&self) -> Option<i32> {
-        match self {
-            NumberOrString::Number(n) => Some(*n as i32),
-            NumberOrString::String(s) => s.parse().ok(),
-        }
-    }
-
-    pub fn to_i64(&self) -> Option<i64> {
-        match self {
-            NumberOrString::Number(n) => Some(*n),
-            NumberOrString::String(s) => s.parse().ok(),
-        }
-    }
-
-    pub fn to_string_value(&self) -> String {
-        match self {
-            NumberOrString::Number(n) => n.to_string(),
-            NumberOrString::String(s) => s.clone(),
-        }
-    }
-}
+impl NumberOrString {}
 
 impl PartialEq for NumberOrString {
     fn eq(&self, other: &Self) -> bool {
         match self {
-            NumberOrString::Number(v1) => match other {
-                NumberOrString::Number(v2) => v1 == v2,
-                NumberOrString::String(_v2) => false,
+            NumberOrString::INT(v1) => match other {
+                NumberOrString::INT(v2) => v1 == v2,
+                _ => false,
             },
             NumberOrString::String(v1) => match other {
-                NumberOrString::Number(_v2) => false,
                 NumberOrString::String(v2) => v1 == v2,
+                _ => false,
+            },
+            NumberOrString::FLOAT(v1) => match other {
+                NumberOrString::FLOAT(v2) => v1 == v2,
+                _ => false,
             },
         }
     }
@@ -109,7 +95,8 @@ impl PartialEq for NumberOrString {
 impl Display for NumberOrString {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
         match self {
-            NumberOrString::Number(v) => f.write_fmt(format_args!("{}", v)),
+            NumberOrString::INT(v) => f.write_fmt(format_args!("{}", v)),
+            NumberOrString::FLOAT(v) => f.write_fmt(format_args!("{}", v)),
             NumberOrString::String(v) => f.write_fmt(format_args!("{}", v)),
         }
     }
@@ -206,16 +193,17 @@ fn compared_string_markdown(old_str: &str, new_str: &str) -> String {
 
 fn compared_string_markdown1(old_str: &NumberOrString, new_str: &NumberOrString) -> String {
     match old_str {
-        NumberOrString::Number(v1) => match new_str {
-            NumberOrString::Number(v2) => {
-                format!("**{} --> {}**", v1, v2)
-            }
-            NumberOrString::String(v2) => {
-                format!("**{} --> {}**", v1, v2)
-            }
-        },
+        NumberOrString::INT(v1) => {
+            format!("**{} --> {}**", v1, new_str)
+        }
+        NumberOrString::FLOAT(v1) => {
+            format!("**{} --> {}**", v1, new_str)
+        }
         NumberOrString::String(v1) => match new_str {
-            NumberOrString::Number(v2) => {
+            NumberOrString::INT(v2) => {
+                format!("**{} --> {}**", v1, v2)
+            }
+            NumberOrString::FLOAT(v2) => {
                 format!("**{} --> {}**", v1, v2)
             }
             NumberOrString::String(v2) => {
