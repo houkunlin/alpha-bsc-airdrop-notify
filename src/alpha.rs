@@ -235,11 +235,17 @@ fn compared_string_markdown1(old_str: &NumberOrString, new_str: &NumberOrString)
 
 impl AirdropItem {
     pub fn get_key(&self) -> String {
-        format!("{}{}{}", self.token, self.name, self.phase)
+        format!(
+            "{}{}{}{}",
+            self.token, self.name, self.phase, self.airdrop_type
+        )
     }
 
     pub fn is_eq(&self, other: &AirdropItem) -> bool {
-        self.token == other.token && self.name == other.name && self.phase == other.phase
+        self.token == other.token
+            && self.name == other.name
+            && self.phase == other.phase
+            && self.airdrop_type == other.airdrop_type
     }
 
     pub fn get_type_str(&self) -> Option<&'static str> {
@@ -391,7 +397,9 @@ impl AirdropItem {
                         ));
                     }
                     Some(claim_datetime2) => {
-                        if claim_datetime1 != claim_datetime2 {
+                        if claim_datetime1.format("%Y-%m-%d").to_string()
+                            != claim_datetime2.format("%Y-%m-%d").to_string()
+                        {
                             is_changed = true;
                             buf.push_str(&format!(
                                 "日期：{}\n\n",
@@ -400,6 +408,16 @@ impl AirdropItem {
                                     &claim_datetime2.format("%Y-%m-%d").to_string(),
                                 )
                             ));
+                        } else {
+                            buf.push_str(&format!(
+                                "日期：{}\n\n",
+                                claim_datetime2.format("%Y-%m-%d")
+                            ));
+                        }
+                        if claim_datetime1.format("%H:%M").to_string()
+                            != claim_datetime2.format("%H:%M").to_string()
+                        {
+                            is_changed = true;
                             buf.push_str(&format!(
                                 "时间：{}\n\n",
                                 compared_string_markdown(
@@ -408,10 +426,6 @@ impl AirdropItem {
                                 )
                             ));
                         } else {
-                            buf.push_str(&format!(
-                                "日期：{}\n\n",
-                                claim_datetime2.format("%Y-%m-%d")
-                            ));
                             buf.push_str(&format!("时间：{}\n\n", claim_datetime2.format("%H:%M")));
                         }
                     }
