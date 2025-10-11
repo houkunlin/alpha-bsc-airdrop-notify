@@ -1,7 +1,7 @@
 use crate::bool_str;
 use chrono::{DateTime, Duration, Local, NaiveDateTime};
 use reqwest::Client;
-use serde::{Deserialize, Deserializer};
+use serde::{Deserialize, Deserializer, Serialize};
 use std::error::Error;
 use std::fmt::{Display, Formatter};
 use std::time::Instant;
@@ -35,7 +35,7 @@ pub async fn get_alpha_data(client: &Client) -> Result<String, Box<dyn Error>> {
     log::info!("[alpha]请求状态码 {} 请求耗时 {:?}", code, start.elapsed());
     Ok(text)
 }
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum NumberOrString {
     INT(i64),
     FLOAT(f64),
@@ -92,6 +92,19 @@ impl PartialEq for NumberOrString {
     }
 }
 
+impl Serialize for NumberOrString {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        match self {
+            NumberOrString::INT(v) => serializer.serialize_i64(*v),
+            NumberOrString::FLOAT(v) => serializer.serialize_f64(*v),
+            NumberOrString::String(v) => serializer.serialize_str(v),
+        }
+    }
+}
+
 impl Display for NumberOrString {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
         match self {
@@ -102,11 +115,11 @@ impl Display for NumberOrString {
     }
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct AirdropList {
     pub airdrops: Vec<AirdropItem>,
 }
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct AirdropItem {
     /// 币名称
     pub token: String,

@@ -328,9 +328,6 @@ async fn main() -> Result<(), Box<dyn Error>> {
         log::info!("需要等待 {} s 执行下一次请求", sleep_duration);
         sleep(Duration::from_secs(sleep_duration)).await;
     }
-
-    // wait_for_key_press();
-    Ok(())
 }
 
 async fn notify_webhook(client: &Client, cli: &Cli, msg: &str) {
