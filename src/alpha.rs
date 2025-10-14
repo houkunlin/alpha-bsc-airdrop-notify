@@ -201,7 +201,9 @@ impl Display for AirdropItem {
 }
 
 fn compared_string_markdown(old_str: &str, new_str: &str) -> String {
-    if old_str.is_empty() {
+    if old_str == new_str {
+        new_str.to_string()
+    } else if old_str.is_empty() {
         format!("**{}**", new_str)
     } else {
         format!("**{} --> {}**", old_str, new_str)
@@ -399,9 +401,7 @@ impl AirdropItem {
                         ));
                     }
                     Some(claim_datetime2) => {
-                        if claim_datetime1.format("%Y-%m-%d").to_string()
-                            != claim_datetime2.format("%Y-%m-%d").to_string()
-                        {
+                        if claim_datetime1 != claim_datetime2 {
                             is_changed = true;
                             buf.push_str(&format!(
                                 "日期：{}\n\n",
@@ -410,16 +410,6 @@ impl AirdropItem {
                                     &claim_datetime2.format("%Y-%m-%d").to_string(),
                                 )
                             ));
-                        } else {
-                            buf.push_str(&format!(
-                                "日期：{}\n\n",
-                                claim_datetime2.format("%Y-%m-%d")
-                            ));
-                        }
-                        if claim_datetime1.format("%H:%M").to_string()
-                            != claim_datetime2.format("%H:%M").to_string()
-                        {
-                            is_changed = true;
                             buf.push_str(&format!(
                                 "时间：{}\n\n",
                                 compared_string_markdown(
@@ -428,7 +418,8 @@ impl AirdropItem {
                                 )
                             ));
                         } else {
-                            buf.push_str(&format!("时间：{}\n\n", claim_datetime2.format("%H:%M")));
+                            buf.push_str(&format!("日期：{}\n\n", claim_datetime2.format("%Y-%m-%d").to_string()));
+                            buf.push_str(&format!("时间：{}\n\n", claim_datetime2.format("%H:%M").to_string()));
                         }
                     }
                 },
@@ -668,5 +659,22 @@ mod tests {
         assert_eq!(option.is_none(), true);
         println!("{}", Local::now().naive_local());
         println!("{}", Local::now().naive_local().format("%Y-%m-%d %H:%M"));
+    }
+
+    #[test]
+    fn test_parse_time7() {
+        let t1 = NaiveDateTime::parse_from_str("2025-01-01 12:00", "%Y-%m-%d %H:%M").unwrap();
+        let t2 = NaiveDateTime::parse_from_str("2025-01-01 12:00", "%Y-%m-%d %H:%M").unwrap();
+        let t3 = NaiveDateTime::parse_from_str("2025-01-01 12:01", "%Y-%m-%d %H:%M").unwrap();
+        // let t3 = NaiveDateTime::parse_from_str("2025-01-01 12:00:00", "%Y-%m-%d %H:%M").unwrap();
+        // let t4 = NaiveDateTime::parse_from_str("2025-01-01 12:00:01", "%Y-%m-%d %H:%M").unwrap();
+
+        assert_eq!(t1 == t2, true);
+        assert_eq!(t1 != t3, true);
+        // assert_eq!(t1 == t3, true);
+        // assert_eq!(t1 == t4, true);
+        // assert_eq!(t2 == t3, true);
+        // assert_eq!(t2 == t4, true);
+        // assert_eq!(t3 == t4, true);
     }
 }
