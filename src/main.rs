@@ -1,5 +1,4 @@
 mod alpha;
-mod alpha_test;
 mod debot;
 mod dingding;
 mod wecom;
@@ -46,6 +45,7 @@ struct Cli {
     // inputs: Vec<PathBuf>,
 }
 
+#[allow(dead_code)]
 fn wait_for_key_press() {
     let term = Term::stdout();
     println!("\n按任意键结束程序...");

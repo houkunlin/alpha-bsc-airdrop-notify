@@ -143,3 +143,30 @@ pub struct DebotBody {
     /// 单价
     pub price: f64,
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[tokio::test]
+    async fn test_get_token_market_metrics() {
+        println!("{}", uuid::Uuid::new_v4().to_string());
+        let client = Client::new();
+        let contract_address = "0x783c3f003f172c6ac5ac700218a357d2d66ee2a2";
+        println!(
+            "{}",
+            format!(
+                "https://debot.ai/api/dashboard/token/market/metrics?chain=bsc&token={}",
+                contract_address
+            )
+        );
+        let metrics = get_token_market_metrics(&client, contract_address)
+            .await
+            .unwrap();
+        println!("{}", metrics);
+        let metrics1 = get_token_market_metrics_data(&client, contract_address)
+            .await
+            .unwrap();
+        println!("{:?}", metrics1);
+    }
+
+}
