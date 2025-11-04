@@ -237,6 +237,17 @@ fn compared_string_markdown1(old_str: &NumberOrString, new_str: &NumberOrString)
 }
 
 impl AirdropItem {
+    /// 获取空投名称
+    pub fn get_airdrop_name(&self) -> String {
+        if self.name.is_empty() {
+            return self.token.clone();
+        }
+        if self.token.is_empty() {
+            return self.name.clone();
+        }
+        format!("{} ({})", self.name, self.token)
+    }
+
     pub fn get_key(&self) -> String {
         format!(
             "{}{}{}{}",
@@ -303,8 +314,8 @@ impl AirdropItem {
         buf.push_str("## ");
         buf.push_str(title);
         buf.push_str("\n\n");
-        buf.push_str(&format!("名称：{}\n\n", self.token));
-        buf.push_str(&format!("网络：{}\n\n", self.name));
+        buf.push_str(&format!("名称：{}\n\n", self.get_airdrop_name()));
+        // buf.push_str(&format!("网络：{}\n\n", self.name));
         match self.get_claim_datetime() {
             None => {
                 buf.push_str(&format!("日期：{}\n\n", self.date));
@@ -335,28 +346,30 @@ impl AirdropItem {
         // if let Some(find) = db_list.iter().clone().find(|v| item.is_eq(v)) {
         if let Some(find) = old_obj {
             let mut is_changed = false;
+            let new_airdrop_name = self.get_airdrop_name();
+            let old_airdrop_name = find.get_airdrop_name();
             let mut buf = String::new();
             buf.push_str("## ");
-            buf.push_str(&self.token);
+            buf.push_str(&new_airdrop_name);
             buf.push_str(" 空投信息变动\n\n");
-            if find.token != self.token {
+            if old_airdrop_name != new_airdrop_name {
                 is_changed = true;
                 buf.push_str(&format!(
                     "名称：{}\n\n",
-                    compared_string_markdown(&find.token, &self.token)
+                    compared_string_markdown(&old_airdrop_name, &new_airdrop_name)
                 ));
             } else {
-                buf.push_str(&format!("名称：{}\n\n", self.token));
+                buf.push_str(&format!("名称：{}\n\n", new_airdrop_name));
             }
-            if find.name != self.name {
-                is_changed = true;
-                buf.push_str(&format!(
-                    "网络：{}\n\n",
-                    compared_string_markdown(&find.name, &self.name)
-                ));
-            } else {
-                buf.push_str(&format!("网络：{}\n\n", self.name));
-            }
+            // if find.name != self.name {
+            //     is_changed = true;
+            //     buf.push_str(&format!(
+            //         "网络：{}\n\n",
+            //         compared_string_markdown(&find.name, &self.name)
+            //     ));
+            // } else {
+            //     buf.push_str(&format!("网络：{}\n\n", self.name));
+            // }
 
             match find.get_claim_datetime() {
                 None => match self.get_claim_datetime() {
@@ -418,8 +431,14 @@ impl AirdropItem {
                                 )
                             ));
                         } else {
-                            buf.push_str(&format!("日期：{}\n\n", claim_datetime2.format("%Y-%m-%d").to_string()));
-                            buf.push_str(&format!("时间：{}\n\n", claim_datetime2.format("%H:%M").to_string()));
+                            buf.push_str(&format!(
+                                "日期：{}\n\n",
+                                claim_datetime2.format("%Y-%m-%d").to_string()
+                            ));
+                            buf.push_str(&format!(
+                                "时间：{}\n\n",
+                                claim_datetime2.format("%H:%M").to_string()
+                            ));
                         }
                     }
                 },
@@ -535,8 +554,19 @@ impl AirdropItem {
             }
             if is_changed { Some(buf) } else { None }
         } else {
-            // 新空投
-            Some(self.to_text(&format!("{} 新空投", self.token)))
+            if let Some(claim_datetime) = self.get_claim_datetime() {
+                let time = Local::now().naive_local();
+                if claim_datetime < time {
+                    // 已经过了领取时间
+                    None
+                } else {
+                    // 新空投
+                    Some(self.to_text(&format!("{} 新空投", self.get_airdrop_name())))
+                }
+            } else {
+                // 新空投
+                Some(self.to_text(&format!("{} 新空投", self.get_airdrop_name())))
+            }
         }
     }
 

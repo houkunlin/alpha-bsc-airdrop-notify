@@ -27,6 +27,7 @@ impl AppConfig {
         Ok(config)
     }
 
+    #[allow(dead_code)]
     pub fn load_from_path(path: &str) -> Result<Self, Box<dyn std::error::Error>> {
         let config_content = std::fs::read_to_string(path)?;
         let config: AppConfig = toml::from_str(&config_content)?;

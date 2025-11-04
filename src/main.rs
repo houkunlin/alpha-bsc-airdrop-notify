@@ -178,7 +178,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let app_config = if cli.wecom_bot_key.is_none() && cli.dingding_bot_token.is_none() {
         match AppConfig::load() {
             Ok(config) => config,
-            Err(e) => {
+            Err(_) => {
                 log::info!("请填写企业微信机器人KEY或者钉钉机器人Token");
                 return Ok(());
             }
