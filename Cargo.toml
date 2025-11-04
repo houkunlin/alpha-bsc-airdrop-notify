@@ -34,3 +34,8 @@ sysinfo = "0.37.1"
 ring = "0.17"
 base64 = "0.22"
 urlencoding = "2.1"
+toml = "0.9.7"
+#anyhow = "1.0"  # 简化错误处理
+#thiserror = "1.0"  # 自定义错误类型
+#validator = { version = "0.18", features = ["derive"] }  # 配置验证
+#backoff = "0.4"  # 重试机制

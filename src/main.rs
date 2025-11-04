@@ -1,13 +1,15 @@
 mod alpha;
+mod config;
 mod debot;
 mod dingding;
 mod wecom;
 
-use crate::alpha::{AirdropItem, AirdropList, NumberOrString, get_alpha_data};
+use crate::alpha::{get_alpha_data, AirdropItem, AirdropList, NumberOrString};
+use crate::config::{AppConfig, DingdingConfig, WecomConfig};
 use crate::debot::get_token_market_metrics_data;
 use crate::dingding::notify_dingding;
 use crate::wecom::notify_wecom;
-use chrono::{Local};
+use chrono::Local;
 use clap::Parser;
 use console::Term;
 use log::LevelFilter;
@@ -173,14 +175,40 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let cli = Cli::parse();
     setup_logger(cli.debug);
 
-    if cli.wecom_bot_key.is_none() && cli.dingding_bot_token.is_none() {
+    let app_config = if cli.wecom_bot_key.is_none() && cli.dingding_bot_token.is_none() {
+        match AppConfig::load() {
+            Ok(config) => config,
+            Err(e) => {
+                log::info!("请填写企业微信机器人KEY或者钉钉机器人Token");
+                return Ok(());
+            }
+        }
+    } else {
+        AppConfig {
+            wecom: cli.wecom_bot_key.map(|v| vec![WecomConfig { key: v }]),
+            dingding: cli.dingding_bot_token.map(|v| {
+                vec![DingdingConfig {
+                    token: v,
+                    secret: cli.dingding_bot_secret,
+                }]
+            }),
+        }
+    };
+    if (app_config.wecom.is_none() || app_config.wecom.as_ref().unwrap().is_empty())
+        && (app_config.dingding.is_none() || app_config.dingding.as_ref().unwrap().is_empty())
+    {
         log::info!("请填写企业微信机器人KEY或者钉钉机器人Token");
         return Ok(());
     }
 
     let client = Client::new();
     if cli.test {
-        notify_webhook(&client, &cli, "Alpha BSC Airdrop Notify 空投通知测试").await;
+        notify_webhook(
+            &client,
+            &app_config,
+            "Alpha BSC Airdrop Notify 空投通知测试",
+        )
+        .await;
         return Ok(());
     }
 
@@ -210,7 +238,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
                                 ) {
                                     // 空投信息变动通知
                                     log::info!("{}", text.replace("\n\n", "\n"));
-                                    notify_webhook(&client, &cli, &text).await;
+                                    notify_webhook(&client, &app_config, &text).await;
                                 }
                                 // 空投领取时间预告通知
                                 if let Some(claim_datetime) = item.get_claim_datetime() {
@@ -282,7 +310,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
                                             }
                                         }
                                         log::info!("{}", buf.replace("\n\n", "\n"));
-                                        notify_webhook(&client, &cli, &buf).await;
+                                        notify_webhook(&client, &app_config, &buf).await;
                                     }
                                 }
                             }
@@ -293,7 +321,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
                         log::error!("反序列化失败 {} ---> {}", e, text);
                         notify_webhook(
                             &client,
-                            &cli,
+                            &app_config,
                             &format!("反序列化 alpha123.uk 数据失败: {}", e),
                         )
                         .await;
@@ -302,7 +330,12 @@ async fn main() -> Result<(), Box<dyn Error>> {
             }
             Err(e) => {
                 log::error!("请求数据失败: {}", e);
-                notify_webhook(&client, &cli, &format!("请求 alpha123.uk 数据失败: {}", e)).await;
+                notify_webhook(
+                    &client,
+                    &app_config,
+                    &format!("请求 alpha123.uk 数据失败: {}", e),
+                )
+                .await;
             }
         }
         log::info!("处理耗时：{:?}", start.elapsed());
@@ -330,22 +363,21 @@ async fn main() -> Result<(), Box<dyn Error>> {
     }
 }
 
-async fn notify_webhook(client: &Client, cli: &Cli, msg: &str) {
-    if let Some(wecom_bot_key) = &cli.wecom_bot_key {
-        if let Err(e) = notify_wecom(&client, &wecom_bot_key, &msg).await {
-            log::error!("[wecom]发送通知失败 {}", e);
+async fn notify_webhook(client: &Client, config: &AppConfig, msg: &str) {
+    if let Some(wecom_arr) = &config.wecom {
+        for wecom in wecom_arr {
+            if let Err(e) = notify_wecom(&client, &wecom.key, &msg).await {
+                log::error!("[wecom]发送通知失败 {}", e);
+            }
         }
     }
-    if let Some(dingding_bot_token) = &cli.dingding_bot_token {
-        if let Err(e) = notify_dingding(
-            &client,
-            &dingding_bot_token,
-            cli.dingding_bot_secret.as_deref(),
-            &msg,
-        )
-        .await
-        {
-            log::error!("[dingding]发送通知失败 {}", e);
+    if let Some(dingding_arr) = &config.dingding {
+        for dingding in dingding_arr {
+            if let Err(e) =
+                notify_dingding(&client, &dingding.token, dingding.secret.as_deref(), &msg).await
+            {
+                log::error!("[dingding]发送通知失败 {}", e);
+            }
         }
     }
 }
