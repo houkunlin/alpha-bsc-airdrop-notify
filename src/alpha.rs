@@ -453,10 +453,7 @@ impl AirdropItem {
         if let Some((price, sum)) =
             price_response.get_dex_price(&self.token, self.amount.as_f32().unwrap_or(0.0f32))
         {
-            buf.push_str(&format!(
-                "链上价格：${:.5} 预估价值 ${:.2}\n\n",
-                price, sum
-            ));
+            buf.push_str(&format!("链上价格：${:.5} 预估价值 ${:.2}\n\n", price, sum));
         }
 
         buf.push_str(&format!("已完成：{}\n\n", bool_str(self.completed)));
@@ -483,6 +480,11 @@ impl AirdropItem {
             let mut buf = String::new();
             buf.push_str("## ");
             buf.push_str(&new_airdrop_name);
+            if self.completed {
+                buf.push_str(" 空投结束\n\n");
+            } else {
+                buf.push_str(" 空投信息变动\n\n");
+            }
             buf.push_str(" 空投信息变动\n\n");
             if old_airdrop_name != new_airdrop_name {
                 is_changed = true;
@@ -677,15 +679,15 @@ impl AirdropItem {
             if let Some((price, sum)) =
                 price_response.get_price(&self.token, self.amount.as_f32().unwrap_or(0.0f32))
             {
-                buf.push_str(&format!("价格：单价 ${:.5} 价值约 ${:.2}\n\n", price, sum));
+                buf.push_str(&format!(
+                    "交易所价格：${:.5} 预估价值 ${:.2}\n\n",
+                    price, sum
+                ));
             }
             if let Some((price, sum)) =
                 price_response.get_dex_price(&self.token, self.amount.as_f32().unwrap_or(0.0f32))
             {
-                buf.push_str(&format!(
-                    "链上价格：单价 ${:.5} 价值约 ${:.2}\n\n",
-                    price, sum
-                ));
+                buf.push_str(&format!("链上价格：${:.5} 预估价值 ${:.2}\n\n", price, sum));
             }
             if find.completed != self.completed {
                 is_changed = true;

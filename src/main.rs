@@ -285,7 +285,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
                                                 &airdrop_price_response,
                                                 &format!(
                                                     "{} 空投预告（{}分钟后）",
-                                                    item.token,
+                                                    item.get_airdrop_name(),
                                                     minutes % 60
                                                 ),
                                             )
@@ -294,7 +294,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
                                                 &airdrop_price_response,
                                                 &format!(
                                                     "{} 空投预告（{}小时{}分钟后）",
-                                                    item.token,
+                                                    item.get_airdrop_name(),
                                                     minutes / 60,
                                                     minutes % 60
                                                 ),
