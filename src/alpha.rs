@@ -2,6 +2,7 @@ use crate::bool_str;
 use chrono::{DateTime, Duration, Local, NaiveDateTime};
 use reqwest::Client;
 use serde::{Deserialize, Deserializer, Serialize};
+use std::collections::HashMap;
 use std::error::Error;
 use std::fmt::{Display, Formatter};
 use std::time::Instant;
@@ -26,6 +27,23 @@ pub async fn get_alpha_data(client: &Client) -> Result<String, Box<dyn Error>> {
     let base_url = "https://alpha123.uk";
     let response = client
         .get(format!("{}/api/data?fresh=1", base_url))
+        .header("Referer", "https://alpha123.uk/zh/")
+        .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36")
+        .send()
+        .await?;
+    let code = response.status();
+    let text = response.text().await?;
+    log::info!("[alpha]请求状态码 {} 请求耗时 {:?}", code, start.elapsed());
+    Ok(text)
+}
+pub async fn get_alpha_price(client: &Client) -> Result<String, Box<dyn Error>> {
+    // let base_url = "https://mock.apipost.net/mock/51059d41506e000";
+    // return Ok("{\"airdrops\":[]}".to_string());
+    let start = Instant::now();
+    let base_url = "https://alpha123.uk";
+    let response = client
+        .get(format!("{}/api/price/?batch=today", base_url))
+        .timeout(core::time::Duration::from_secs(2))
         .header("Referer", "https://alpha123.uk/zh/")
         .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36")
         .send()
@@ -71,7 +89,15 @@ impl<'de> Deserialize<'de> for NumberOrString {
 }
 
 // 为方便使用，实现转换方法
-impl NumberOrString {}
+impl NumberOrString {
+    pub fn as_f32(&self) -> Option<f32> {
+        match self {
+            NumberOrString::INT(v) => Some(*v as f32),
+            NumberOrString::FLOAT(v) => Some(*v as f32),
+            NumberOrString::String(_) => None,
+        }
+    }
+}
 
 impl PartialEq for NumberOrString {
     fn eq(&self, other: &Self) -> bool {
@@ -145,10 +171,13 @@ pub struct AirdropItem {
     #[serde(default)]
     pub futures_listed: bool,
     /// 系统时间
+    #[serde(default)]
     pub system_timestamp: i64,
     /// 创建时间
+    #[serde(default)]
     pub created_timestamp: i64,
     /// 更新时间
+    #[serde(default)]
     pub updated_timestamp: i64,
     /// 所需积分
     pub points: NumberOrString,
@@ -172,6 +201,52 @@ pub struct AirdropItem {
     /// 现货上市
     #[serde(default)]
     pub spot_listed: bool,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct AirdropPriceResponse {
+    pub success: bool,
+    pub message: String,
+    pub process_time: f32,
+    pub total_tokens: i32,
+    pub prices: HashMap<String, AirdropPriceItem>,
+}
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct AirdropPriceItem {
+    pub token: String,
+    #[serde(default)]
+    pub price: f32,
+    #[serde(default)]
+    pub dex_price: f32,
+}
+
+impl AirdropPriceResponse {
+    pub fn get_price(&self, token: &str, num: f32) -> Option<(f32, f32)> {
+        match self.prices.get(token) {
+            Some(price) => {
+                let sum = price.price * num;
+                if sum <= 0.0 {
+                    None
+                } else {
+                    Some((price.price, sum))
+                }
+            }
+            None => None,
+        }
+    }
+    pub fn get_dex_price(&self, token: &str, num: f32) -> Option<(f32, f32)> {
+        match self.prices.get(token) {
+            Some(price) => {
+                let sum = price.dex_price * num;
+                if sum <= 0.0 {
+                    None
+                } else {
+                    Some((price.dex_price, sum))
+                }
+            }
+            None => None,
+        }
+    }
 }
 
 impl Display for AirdropItem {
@@ -204,7 +279,9 @@ fn compared_string_markdown(old_str: &str, new_str: &str) -> String {
     if old_str == new_str {
         new_str.to_string()
     } else if old_str.is_empty() {
-        format!("**{}**", new_str)
+        format!("**--> {}**", new_str)
+    } else if new_str.is_empty() {
+        format!("**{} -->**", old_str)
     } else {
         format!("**{} --> {}**", old_str, new_str)
     }
@@ -212,13 +289,7 @@ fn compared_string_markdown(old_str: &str, new_str: &str) -> String {
 
 fn compared_string_markdown1(old_str: &NumberOrString, new_str: &NumberOrString) -> String {
     match old_str {
-        NumberOrString::INT(v1) => {
-            format!("**{} --> {}**", v1, new_str)
-        }
-        NumberOrString::FLOAT(v1) => {
-            format!("**{} --> {}**", v1, new_str)
-        }
-        NumberOrString::String(v1) => match new_str {
+        NumberOrString::INT(v1) => match new_str {
             NumberOrString::INT(v2) => {
                 format!("**{} --> {}**", v1, v2)
             }
@@ -226,12 +297,44 @@ fn compared_string_markdown1(old_str: &NumberOrString, new_str: &NumberOrString)
                 format!("**{} --> {}**", v1, v2)
             }
             NumberOrString::String(v2) => {
-                if v1.is_empty() {
-                    format!("**{}**", v2)
+                if v2.is_empty() {
+                    format!("**{} -->**", v1)
                 } else {
                     format!("**{} --> {}**", v1, v2)
                 }
             }
+        },
+        NumberOrString::FLOAT(v1) => match new_str {
+            NumberOrString::INT(v2) => {
+                format!("**{} --> {}**", v1, v2)
+            }
+            NumberOrString::FLOAT(v2) => {
+                format!("**{} --> {}**", v1, v2)
+            }
+            NumberOrString::String(v2) => {
+                if v2.is_empty() {
+                    format!("**{} -->**", v1)
+                } else {
+                    format!("**{} --> {}**", v1, v2)
+                }
+            }
+        },
+        NumberOrString::String(v1) => match new_str {
+            NumberOrString::INT(v2) => {
+                if v1.is_empty() {
+                    format!("**--> {}**", v2)
+                } else {
+                    format!("**{} --> {}**", v1, v2)
+                }
+            }
+            NumberOrString::FLOAT(v2) => {
+                if v1.is_empty() {
+                    format!("**--> {}**", v2)
+                } else {
+                    format!("**{} --> {}**", v1, v2)
+                }
+            }
+            NumberOrString::String(v2) => compared_string_markdown(v1, v2),
         },
     }
 }
@@ -309,7 +412,7 @@ impl AirdropItem {
         }
     }
 
-    pub fn to_text(&self, title: &str) -> String {
+    pub fn to_text(&self, price_response: &AirdropPriceResponse, title: &str) -> String {
         let mut buf = String::new();
         buf.push_str("## ");
         buf.push_str(title);
@@ -338,11 +441,40 @@ impl AirdropItem {
         buf.push_str(&format!("现货上市：{}\n\n", bool_str(self.spot_listed)));
         buf.push_str(&format!("期货上市：{}\n\n", bool_str(self.futures_listed)));
         buf.push_str(&format!("有同音：{}\n\n", bool_str(self.has_homonym)));
+
+        if let Some((price, sum)) =
+            price_response.get_price(&self.token, self.amount.as_f32().unwrap_or(0.0f32))
+        {
+            buf.push_str(&format!(
+                "交易所价格：${:.5} 预估价值 ${:.2}\n\n",
+                price, sum
+            ));
+        }
+        if let Some((price, sum)) =
+            price_response.get_dex_price(&self.token, self.amount.as_f32().unwrap_or(0.0f32))
+        {
+            buf.push_str(&format!(
+                "链上价格：${:.5} 预估价值 ${:.2}\n\n",
+                price, sum
+            ));
+        }
+
         buf.push_str(&format!("已完成：{}\n\n", bool_str(self.completed)));
+
+        if !self.contract_address.is_empty() {
+            buf.push_str(&format!(
+                "\n\n合约地址：{} [链上交易](https://debot.ai/token/bsc/245734_{})\n\n",
+                self.contract_address, self.contract_address
+            ));
+        }
         buf
     }
 
-    pub fn get_compared_text(&self, old_obj: Option<&AirdropItem>) -> Option<String> {
+    pub fn get_compared_text(
+        &self,
+        price_response: &AirdropPriceResponse,
+        old_obj: Option<&AirdropItem>,
+    ) -> Option<String> {
         // if let Some(find) = db_list.iter().clone().find(|v| item.is_eq(v)) {
         if let Some(find) = old_obj {
             let mut is_changed = false;
@@ -542,6 +674,19 @@ impl AirdropItem {
             } else {
                 buf.push_str(&format!("有同音：{}\n\n", bool_str(self.has_homonym)));
             }
+            if let Some((price, sum)) =
+                price_response.get_price(&self.token, self.amount.as_f32().unwrap_or(0.0f32))
+            {
+                buf.push_str(&format!("价格：单价 ${:.5} 价值约 ${:.2}\n\n", price, sum));
+            }
+            if let Some((price, sum)) =
+                price_response.get_dex_price(&self.token, self.amount.as_f32().unwrap_or(0.0f32))
+            {
+                buf.push_str(&format!(
+                    "链上价格：单价 ${:.5} 价值约 ${:.2}\n\n",
+                    price, sum
+                ));
+            }
             if find.completed != self.completed {
                 is_changed = true;
                 buf.push_str(&format!(
@@ -552,6 +697,12 @@ impl AirdropItem {
             } else {
                 buf.push_str(&format!("已完成：{}\n\n", bool_str(self.completed)));
             }
+            if !self.contract_address.is_empty() {
+                buf.push_str(&format!(
+                    "\n\n合约地址：{} [链上交易](https://debot.ai/token/bsc/245734_{})\n\n",
+                    self.contract_address, self.contract_address
+                ));
+            }
             if is_changed { Some(buf) } else { None }
         } else {
             if let Some(claim_datetime) = self.get_claim_datetime() {
@@ -561,11 +712,17 @@ impl AirdropItem {
                     None
                 } else {
                     // 新空投
-                    Some(self.to_text(&format!("{} 新空投", self.get_airdrop_name())))
+                    Some(self.to_text(
+                        price_response,
+                        &format!("{} 新空投", self.get_airdrop_name()),
+                    ))
                 }
             } else {
                 // 新空投
-                Some(self.to_text(&format!("{} 新空投", self.get_airdrop_name())))
+                Some(self.to_text(
+                    price_response,
+                    &format!("{} 新空投", self.get_airdrop_name()),
+                ))
             }
         }
     }
@@ -706,5 +863,50 @@ mod tests {
         // assert_eq!(t2 == t3, true);
         // assert_eq!(t2 == t4, true);
         // assert_eq!(t3 == t4, true);
+    }
+
+    #[tokio::test]
+    async fn test_get_alpha_price() {
+        let client = Client::new();
+        let price = get_alpha_price(&client).await.unwrap();
+        // {"success":true,"message":"Fetched today airdrop prices successfully","process_time":0.057,"total_tokens":3,"prices":{"TYCOON":{"token":"TYCOON","price":0,"dex_price":0},"KITE":{"token":"KITE","price":0.07253,"dex_price":0.07298391388324334},"TITN":{"token":"TITN","price":0,"dex_price":0.05213866725699632}},"timestamp":1762218531}
+        println!("{}", price);
+    }
+
+    #[test]
+    fn test_parse_alpha_price() {
+        let price = "{\
+            \"success\":true,\
+            \"message\":\"Fetched today airdrop prices successfully\",\
+            \"process_time\":0.057,\
+            \"total_tokens\":3,\
+            \"prices\":{\
+                \"TYCOON\":{\"token\":\"TYCOON\",\"price\":0,\"dex_price\":0},\
+                \"KITE\":{\"token\":\"KITE\",\"price\":0.07253,\"dex_price\":0.07298391388324334},\
+                \"TITN\":{\"token\":\"TITN\",\"price\":0,\"dex_price\":0.05213866725699632}\
+            },\
+            \"timestamp\":1762218531\
+        }";
+        let price: AirdropPriceResponse = serde_json::from_str(price).unwrap();
+        assert_eq!(price.success, true);
+        assert_eq!(price.message, "Fetched today airdrop prices successfully");
+        assert_eq!(price.process_time, 0.057);
+        assert_eq!(price.total_tokens, 3);
+        assert_eq!(price.prices.len(), 3);
+        assert_eq!(price.prices.get("TYCOON").unwrap().token, "TYCOON");
+        assert_eq!(price.prices.get("TYCOON").unwrap().price, 0.0);
+        assert_eq!(price.prices.get("TYCOON").unwrap().dex_price, 0.0);
+        assert_eq!(price.prices.get("KITE").unwrap().token, "KITE");
+        assert_eq!(price.prices.get("KITE").unwrap().price, 0.07253);
+        assert_eq!(
+            price.prices.get("KITE").unwrap().dex_price,
+            0.07298391388324334
+        );
+        assert_eq!(price.prices.get("TITN").unwrap().token, "TITN");
+        assert_eq!(price.prices.get("TITN").unwrap().price, 0.0);
+        assert_eq!(
+            price.prices.get("TITN").unwrap().dex_price,
+            0.05213866725699632
+        );
     }
 }
