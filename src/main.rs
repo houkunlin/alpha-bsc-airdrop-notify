@@ -1,14 +1,12 @@
 mod alpha;
 mod config;
-mod debot;
 mod dingding;
 mod wecom;
 
 use crate::alpha::{
-    get_alpha_data, get_alpha_price, AirdropItem, AirdropList, AirdropPriceResponse, NumberOrString,
+    get_alpha_data, get_alpha_price, AirdropItem, AirdropList, AirdropPriceResponse,
 };
 use crate::config::{AppConfig, DingdingConfig, WecomConfig};
-use crate::debot::get_token_market_metrics_data;
 use crate::dingding::notify_dingding;
 use crate::wecom::notify_wecom;
 use chrono::Local;
@@ -280,7 +278,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
                                         &item.get_key(),
                                     ) {
                                         // 发送通知
-                                        let mut buf = if minutes / 60 == 0 {
+                                        let buf = if minutes / 60 == 0 {
                                             item.to_text(
                                                 &airdrop_price_response,
                                                 &format!(

@@ -1,11 +1,65 @@
 use crate::bool_str;
 use chrono::{DateTime, Duration, Local, NaiveDateTime};
+use lazy_static::lazy_static;
 use reqwest::Client;
 use serde::{Deserialize, Deserializer, Serialize};
-use std::collections::HashMap;
+use std::collections::{HashMap};
 use std::error::Error;
 use std::fmt::{Display, Formatter};
 use std::time::Instant;
+
+// 仅以下7条链使用 Debot：ETH, BSC, Base, Solana, X Layer, Polygon, Arbitrum
+const DEBOT_ALLOWED_CHAINS: [&str; 7] = ["1", "56", "8453", "501", "196", "137", "42161"];
+
+lazy_static! {
+    ///
+    /// <code><pre>
+    /// const chainMap = {
+    ///                 '1': 'eth',
+    ///                 '56': 'bsc',
+    ///                 '137': 'polygon',
+    ///                 '42161': 'arbitrum',
+    ///                 '10': 'optimism',
+    ///                 '8453': 'base',
+    ///                 '43114': 'avalanche',
+    ///                 '250': 'fantom',
+    ///                 '25': 'cronos',
+    ///                 '1101': 'polygon_zkevm',
+    ///                 '324': 'zksync',
+    ///                 '59144': 'linea',
+    ///                 '7777777': 'zora',
+    ///                 '534352': 'scroll',
+    ///                 '81457': 'blast',
+    ///                 '501': 'solana',
+    ///                 '784': 'sui',
+    ///                 '196': 'xlayer',
+    ///                 'sui': 'sui'
+    ///             };
+    /// </pre></code>
+    pub static ref CHAIN_NAME_MAPPING: HashMap<&'static str, &'static str> = {
+        let mut map = HashMap::new();
+        map.insert("1", "eth");
+        map.insert("56", "bsc");
+        map.insert("137", "polygon");
+        map.insert("42161", "arbitrum");
+        map.insert("10", "optimism");
+        map.insert("8453", "base");
+        map.insert("43114", "avalanche");
+        map.insert("250", "fantom");
+        map.insert("25", "cronos");
+        map.insert("1101", "polygon_zkevm");
+        map.insert("324", "zksync");
+        map.insert("59144", "linea");
+        map.insert("7777777", "zora");
+        map.insert("534352", "scroll");
+        map.insert("81457", "blast");
+        map.insert("501", "solana");
+        map.insert("784", "sui");
+        map.insert("196", "xlayer");
+        map.insert("sui", "sui");
+        map
+    };
+}
 
 /// 获取空投信息
 ///
@@ -412,6 +466,35 @@ impl AirdropItem {
         }
     }
 
+    pub fn get_link_url(&self) -> String {
+        let normalized_chain_id = self.chain_id.trim();
+        let chain_name = CHAIN_NAME_MAPPING
+            .get(&normalized_chain_id)
+            .unwrap_or(&normalized_chain_id);
+
+        let raw_contract = &self.contract_address;
+        let is_evm_address = raw_contract.starts_with("0x");
+        if normalized_chain_id == "784"
+            || normalized_chain_id.to_lowercase() == "sui"
+            || !DEBOT_ALLOWED_CHAINS.contains(&normalized_chain_id)
+        {
+            format!(
+                "https://web3.okx.com/token/{}/{}",
+                chain_name, raw_contract
+            )
+        } else {
+            format!(
+                "https://debot.ai/token/{}/245734_{}",
+                chain_name,
+                if is_evm_address {
+                    raw_contract.to_lowercase()
+                } else {
+                    raw_contract.clone()
+                }
+            )
+        }
+    }
+
     pub fn to_text(&self, price_response: &AirdropPriceResponse, title: &str) -> String {
         let mut buf = String::new();
         buf.push_str("## ");
@@ -458,10 +541,11 @@ impl AirdropItem {
 
         buf.push_str(&format!("已完成：{}\n\n", bool_str(self.completed)));
 
-        if !self.contract_address.is_empty() {
+        if !self.chain_id.is_empty() && !self.contract_address.is_empty() {
             buf.push_str(&format!(
-                "\n\n合约地址：{} [链上交易](https://debot.ai/token/bsc/245734_{})\n\n",
-                self.contract_address, self.contract_address
+                "\n\n合约地址：{} [链上交易]({})\n\n",
+                self.contract_address,
+                self.get_link_url()
             ));
         }
         buf
@@ -485,7 +569,6 @@ impl AirdropItem {
             } else {
                 buf.push_str(" 空投信息变动\n\n");
             }
-            buf.push_str(" 空投信息变动\n\n");
             if old_airdrop_name != new_airdrop_name {
                 is_changed = true;
                 buf.push_str(&format!(
@@ -699,10 +782,11 @@ impl AirdropItem {
             } else {
                 buf.push_str(&format!("已完成：{}\n\n", bool_str(self.completed)));
             }
-            if !self.contract_address.is_empty() {
+            if !self.chain_id.is_empty() && !self.contract_address.is_empty() {
                 buf.push_str(&format!(
-                    "\n\n合约地址：{} [链上交易](https://debot.ai/token/bsc/245734_{})\n\n",
-                    self.contract_address, self.contract_address
+                    "\n\n合约地址：{} [链上交易]({})\n\n",
+                    self.contract_address,
+                    self.get_link_url()
                 ));
             }
             if is_changed { Some(buf) } else { None }
